@@ -23,6 +23,10 @@ def get_with_retry(url, headers, retries=3, timeout=90):
     for attempt in range(1, retries + 1):
         try:
             res = rq.get(url, headers=headers, timeout=timeout)
+
+            if res.status_code == 404:
+                return "END"
+
             res.raise_for_status()
             return res
 
@@ -35,6 +39,11 @@ def get_with_retry(url, headers, retries=3, timeout=90):
             time.sleep(5)
 
     return None
+
+print("CLIENT_ID loaded:", bool(client_id), "length:", len(client_id or ""))
+print("CLIENT_SECRET loaded:", bool(client_secret), "length:", len(client_secret or ""))
+print("DATABASE_URL loaded:", bool(dburl), "length:", len(dburl or ""))
+
 
 
 tk_res = rq.post(
@@ -73,9 +82,12 @@ while True:
     fs_res = get_with_retry(furl, headers)
     ps_res = get_with_retry(purl, headers)
 
-    if fs_res is None or ps_res is None:
-        print(f"Stopping at batch {batch} after repeated failures.")
+    if fs_res == "END" or ps_res == "END":
+        print(f"Reached end of batches at batch {batch}")
         break
+
+    if fs_res is None or ps_res is None:
+        raise RuntimeError(f"Failed at batch {batch} after repeated failures")
 
     fs = fs_res.json()
     prices = ps_res.json()
