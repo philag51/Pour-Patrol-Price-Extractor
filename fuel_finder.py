@@ -14,9 +14,37 @@ client_secret = os.getenv("CLIENT_SECRET")
 if not client_id or not client_secret or not dburl:
     raise ValueError("Missing environment variables")
 
-
 token_url = "https://www.fuel-finder.service.gov.uk/api/v1/oauth/generate_access_token"
 
+
+def get_token(retries=5, timeout=90):
+    for attempt in range(1, retries + 1):
+        try:
+            res = rq.post(
+                token_url,
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "scope": "fuelfinder.read"
+                },
+                timeout=timeout
+            )
+
+            print("Token Status is:", res.status_code)
+
+            if res.status_code == 200:
+                return res.json()["data"]["access_token"]
+
+            print("Token error:", res.text[:300])
+
+        except rq.exceptions.RequestException as e:
+            print(f"Token request failed attempt {attempt}/{retries}: {e}")
+
+        time.sleep(10)
+
+    raise RuntimeError("Failed to get access token after retries")
 
 
 def get_with_retry(url, headers, retries=3, timeout=90):
@@ -40,28 +68,8 @@ def get_with_retry(url, headers, retries=3, timeout=90):
 
     return None
 
-print("CLIENT_ID loaded:", bool(client_id), "length:", len(client_id or ""))
-print("CLIENT_SECRET loaded:", bool(client_secret), "length:", len(client_secret or ""))
-print("DATABASE_URL loaded:", bool(dburl), "length:", len(dburl or ""))
 
-
-
-tk_res = rq.post(
-    token_url,
-    headers={"Content-Type": "application/x-www-form-urlencoded"},
-    data={
-        "grant_type": "client_credentials",
-        "client_id": client_id,
-        "client_secret": client_secret,
-        "scope": "fuelfinder.read"
-    },
-    timeout=90
-)
-
-print("Token Status is:", tk_res.status_code)
-tk_res.raise_for_status()
-
-token = tk_res.json()["data"]["access_token"]
+token = get_token()
 
 headers = {
     "Authorization": f"Bearer {token}",
@@ -70,7 +78,6 @@ headers = {
 
 fs_rows = []
 price_rows = []
-
 batch = 1
 
 while True:
@@ -124,15 +131,19 @@ while True:
     batch += 1
     time.sleep(1)
 
-
 print("Stations fetched:", len(fs_rows))
 print("Prices fetched:", len(price_rows))
 
+station_ids = {row[0] for row in fs_rows}
 
+price_rows = [
+    row for row in price_rows
+    if row[0] in station_ids
+]
 
-conn = psycopg2.connect(
-    dburl
-)
+print("Filtered prices:", len(price_rows))
+
+conn = psycopg2.connect(dburl)
 cur = conn.cursor()
 
 stations_sql = """
