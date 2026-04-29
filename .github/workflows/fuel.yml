@@ -2,7 +2,7 @@ name: Fuel Fetch
 
 on:
   schedule:
-    - cron: "30 * * * *"
+    - cron: "00 * * * *"
   workflow_dispatch:
 
 jobs:
