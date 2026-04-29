@@ -7,9 +7,9 @@ from psycopg2.extras import execute_values
 
 load_dotenv()
 
-dburl = os.getenv("dburl")
-client_id = os.getenv("client_id")
-client_secret = os.getenv("client_secret")
+dburl = os.getenv("DATABASE_URL")
+client_id = os.getenv("CLIENT_ID")
+client_secret = os.getenv("CLIENT_SECRET")
 
 if not client_id or not client_secret or not dburl:
     raise ValueError("Missing environment variables")
